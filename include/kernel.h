@@ -5,23 +5,40 @@
  *  Mini Kernel
  *  Lightweight cooperative real-time operating system kernel
  *  Martin Kopka 2023
+ *  last update in 2026
+ * 
+ *  https://github.com/m-kopka/mini-kernel
 */ 
 
 #include "stdint.h"
 #include "stdbool.h"
+
 #include "platform.h"   // the project must contain platform.h, which includes the "CMSIS/core_m.." header file of the used core (typically within a HAL library)
 
 //---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 typedef uint32_t kernel_time_t;     // data type used for storing kernel time
 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+// task priorities are defined by scheduling rates. 
+// all tasks with the priority level N execute 16 times as often as tasks at priority level N+1.
+typedef enum {
+
+    KERNEL_PRIORITY_1    = 0,   // highest priority, scheduled every kernel tick
+    KERNEL_PRIORITY_16   = 1,   // high priority, scheduled every 16 kernel ticks
+    KERNEL_PRIORITY_256  = 2,   // low priority, scheudled every 256 kernel ticks
+    KERNEL_PRIORITY_4096 = 3,   // lowest priority, scheduled every 4096 kernel ticks
+
+} kernel_task_priority_t;
+
 //---- INITIALIZATION FUNCTIONS ----------------------------------------------------------------------------------------------------------------------------------
 
-// creates new kernel task and initializes its stack
-// CAUTION: this function can only be called before the kernel starts (before calling kernel_start())
-int8_t kernel_create_task(void (*task_handler)(void), uint32_t stack_size, kernel_time_t worstcase_execution_period);
+// creates a new kernel task and returns its task id. Returns -1 if the task creation fails
+// CAUTION: task creation while the kernel is running is prohibited (after calling kernel_start())
+int8_t kernel_create_task(void (*task_handler)(void), uint32_t stack_size, kernel_task_priority_t priority_level);
 
-// starts the RTOS kernel. Returns when stack integrity is compromised - resolution of this is up to the user; however, a full system reset is recommended
+// starts the RTOS kernel. Returns only when stack integrity is compromised - resolution of this is up to the user; however, a full system reset is recommended
 void kernel_start(uint32_t core_clock_frequency_hz);
 
 //---- TASK EXECUTION CONTROL FUNCTIONS --------------------------------------------------------------------------------------------------------------------------
@@ -54,7 +71,7 @@ uint64_t kernel_get_time_us(void);
 // kernel timer struct
 typedef struct {
 
-    kernel_time_t start_time;   // absolute time of timer start
+    kernel_time_t start_time;   // absolute time of timer start relative to time of kernel initialization [ms]
     kernel_time_t duration_ms;  // timer duration [ms], value of 0 means the timer is stopped
 
 } kernel_timer_t;
