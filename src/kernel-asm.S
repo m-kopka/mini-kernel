@@ -1,10 +1,9 @@
 
 /*
  *  Mini Kernel
- *  Lightweight cooperative real-time operating system kernel
+ *  A simple, lightweight, low-overhead real-time operating system kernel for ARM Cortex-M microcontrollers, designed for easy integration into any project.
  *  Martin Kopka 2023
- *  last update in December 2026
- * 
+ *
  *  https://github.com/m-kopka/mini-kernel
 */ 
 

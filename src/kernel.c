@@ -1,10 +1,9 @@
 
 /*
  *  Mini Kernel
- *  Lightweight cooperative real-time operating system kernel
+ *  A simple, lightweight, low-overhead real-time operating system kernel for ARM Cortex-M microcontrollers, designed for easy integration into any project.
  *  Martin Kopka 2023
- *  last update in December 2026
- * 
+ *
  *  https://github.com/m-kopka/mini-kernel
 */ 
 
@@ -12,13 +11,14 @@
 
 //---- CONSTANTS -------------------------------------------------------------------------------------------------------------------------------------------------
 
-#define KERNEL_MAX_TASK_COUNT 32        // max task count
+#define KERNEL_MAX_TASK_COUNT 32    // max task count
 
-// return to Thread mode and use the process stack for return
+// Return to Thread mode and use the process stack for return
 #define KERNEL_EXC_RETURN_TO_THREAD_MODE_USE_PSP 0xFFFFFFFD
 
-// on task creation, the kernel stores this magic value at the bottom of the task's stack
-// if the task overflows its stack, this value gets overwritten and the kernel detects it
+// Stack canary value used to detect task stack overflow.
+// Written at the bottom of each task's stack during initialization.
+// If the value changes, the kernel treats it as a fatal fault.
 #define KERNEL_STACK_CANARY_VALUE 0x4BC8AE00
 
 //---- STRUCTS ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -48,11 +48,11 @@ uint32_t*   __kernel_switch_to_task(uint32_t *task_psp);    // performs the cont
 static void __kernel_task_exit_trap(void);                  // if the user returns from the task, it gets caught in this continuously yielding function, preventing a lockup
 
 void __attribute__((noreturn)) __kernel_enter_fatal_handler(uint8_t task_id, kernel_exception_frame_t *exception_frame);    // entry stub for the application's kernel_fatal_handler
-void kernel_fatal_handler(const uint8_t task_id, const kernel_exception_frame_t *exception_frame);
+void kernel_fatal_handler(const uint8_t task_id, const kernel_exception_frame_t *exception_frame);                          // application-overridable callback handler for fatal kernel faults
 
 //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
 
-// resumes execution of a task specified by its task id
+// Resumes execution of a task specified by its task id
 static inline void __kernel_resume_task(uint8_t task_id) {
 
     // resume execution of a task with the given task_id and store the new Process Stack Pointer after it yields
@@ -65,8 +65,7 @@ static inline void __kernel_resume_task(uint8_t task_id) {
 
 //---- INITIALIZATION FUNCTIONS ----------------------------------------------------------------------------------------------------------------------------------
 
-// creates a new kernel task and returns its task id. Returns KERNEL_TASK_ID_UNDEFINED if the task creation fails
-// CAUTION: task creation while the kernel is running is prohibited (after calling kernel_start())
+// Registers a task for execution by the kernel scheduler. The task is not executed until kernel_start() is called.
 uint8_t kernel_create_task(void (*task_handler)(void), uint32_t stack_size, kernel_task_priority_t priority_level) {
 
     if (kernel_is_running) return KERNEL_TASK_ID_UNDEFINED;                     // task queue is static for performance reasons. Altering it while the kernel is running is prohibited
@@ -83,7 +82,7 @@ uint8_t kernel_create_task(void (*task_handler)(void), uint32_t stack_size, kern
 
 //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
 
-// starts the RTOS kernel. Never returns after calling
+// Initializes and starts the kernel.
 void __attribute__((noreturn)) kernel_start(uint32_t core_clock_frequency_hz) {
 
     __kernel_init();        // kernel stack initialization. Returns operating in Handler mode and using the Main Stack Pointer
@@ -206,7 +205,7 @@ void __attribute__((noreturn)) kernel_start(uint32_t core_clock_frequency_hz) {
 
 //---- TASK EXECUTION CONTROL FUNCTIONS --------------------------------------------------------------------------------------------------------------------------
 
-// suspends current task for the specified time. Yields execution to the kernel in the process
+// Suspends the current task for the specified duration.
 void kernel_sleep_ms(kernel_time_t duration_ms) {
 
     kernel_time_t start = kernel_get_time_ms();
@@ -220,7 +219,7 @@ void kernel_sleep_ms(kernel_time_t duration_ms) {
 
 //---- BASIC TIME-KEEPING FUNCTIONS ------------------------------------------------------------------------------------------------------------------------------
 
-// returns time since start [us] (executes much slower compared to kernel_get_time_ms())
+// Returns the elapsed time in microseconds since kernel startup
 uint64_t kernel_get_time_us(void) {
 
     uint32_t irq_status = __get_PRIMASK();
@@ -236,7 +235,7 @@ uint64_t kernel_get_time_us(void) {
 
 //---- INTERNAL FUNCTIONS ----------------------------------------------------------------------------------------------------------------------------------------
 
-// switches the CPU to use the Main Stack in the kernel and the Process Stack when executing a task
+// Switches the CPU to use the Main Stack in the kernel and the Process Stack when executing a task.
 static void __kernel_init(void) {
 
     // __kernel_init_stack() sets the current stack to the Process Stack, then triggers the Supervisor Call interrupt which pushes the process state 
@@ -248,7 +247,7 @@ static void __kernel_init(void) {
 
 //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
 
-// if the user returns from the task, it gets caught in this continuously yielding function
+// If the user returns from the task, it gets caught in this continuously yielding function.
 static void __attribute__((noreturn)) __kernel_task_exit_trap(void) {
 
     while (1) kernel_yield();
@@ -256,8 +255,8 @@ static void __attribute__((noreturn)) __kernel_task_exit_trap(void) {
 
 //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
 
-// entry stub for the application's kernel_fatal_handler. Automatically performs a system reset when the applications fault handler returns
-// the application gets an opportunity to perform safety-critical functions and diagnostics before a system reset is performed
+// Entry stub for the application's kernel_fatal_handler. Automatically performs a system reset when the applications fault handler returns.
+// The application gets an opportunity to perform safety-critical functions and diagnostics before a system reset is performed.
 void __attribute__((noreturn)) __kernel_enter_fatal_handler(uint8_t task_id, kernel_exception_frame_t *exception_frame) {
 
     kernel_fatal_handler(task_id, exception_frame);
@@ -268,7 +267,7 @@ void __attribute__((noreturn)) __kernel_enter_fatal_handler(uint8_t task_id, ker
 
 //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
 
-// default kernel_fatal_handler if the application does not define it
+// Application-overridable callback handler for fatal kernel faults.
 void __attribute__((weak)) kernel_fatal_handler(const uint8_t task_id, const kernel_exception_frame_t *exception_frame) {
 
     // do nothing and return
@@ -276,7 +275,7 @@ void __attribute__((weak)) kernel_fatal_handler(const uint8_t task_id, const ker
 
 //---- INTERRUPT HANDLERS ----------------------------------------------------------------------------------------------------------------------------------------
 
-// triggered every millisecond to increment the system time counter
+// Triggered every millisecond to increment the system time counter.
 void SysTick_Handler() {
 
     kernel_time_ms++;
