@@ -15,10 +15,10 @@
 // Supervisor Call interrupt handler. Triggered by the kernel_yield() function
 // saves the process state to the Process Stack (referenced by PSP) and loads kernel state from the Main Stack (referenced by MSP)
 // after this, the kernel scheduler resumes execution and finds next task to switch to
-.type SVCall_Handler, %function
+.type SVC_Handler, %function
 .thumb_func
-.global SVCall_Handler
-SVCall_Handler:
+.global SVC_Handler
+SVC_Handler:
 
     // hardware automatically pushes the exception frame onto the Process Stack before entering this Interrupt Service Routine (ISR)
     // the task, which triggered the SVCall was executing in Thread mode so PSP was the active SP
