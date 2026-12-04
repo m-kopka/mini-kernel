@@ -362,3 +362,8 @@ bool kernel_timer_is_expired(const kernel_timer_t *timer);
 
 See `kernel.h` for the full declarations, types, priority
 definitions, timer API, and detailed documentation.
+
+## License
+
+This project is licensed under the MIT License.
+See the [LICENSE](LICENSE) file for details.
