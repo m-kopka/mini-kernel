@@ -5,7 +5,7 @@
  *  Martin Kopka 2023
  *
  *  https://github.com/m-kopka/mini-kernel
-*/ 
+*/
 
 .thumb
 .syntax unified
@@ -27,7 +27,7 @@ SVC_Handler:
 
     // ---- SAVE PROCESS STATE -----------------------------------------------------------------------------------------------------------------------------------
     // push LR to Process Stack (exception call automatically switches to Main Stack so push/pop operates on MSP. Therefore, we need to push to Process Stack manually
-    // on entry to an ISR, the LR register is loaded with a special value EXC_RETURN = 0xFFFFFFFD, branching to this address signals the CPU to pop the exception frame 
+    // on entry to an ISR, the LR register is loaded with a special value EXC_RETURN = 0xFFFFFFFD, branching to this address signals the CPU to pop the exception frame
     // and return to Thread mode using PSP (the actual return address is in the PC field of the exception frame)
     mrs  r0, psp        // load Process Stack Pointer (PSP) to R0
     subs r0, #4         // R0 = PSP - 4, decrement before storing (push order is decrement SP and store, pop loads and decrements SP after)
@@ -51,7 +51,7 @@ SVC_Handler:
     // ---- LOAD KERNEL STATE FROM STACK -------------------------------------------------------------------------------------------------------------------------
     // pop R8, R9, R10, R11, PSR, R4, R5, R6, R7 from Main Stack in this order
     pop {r1, r2, r3, r4, r5}    // POP instruction on Cortex-M0 only works with R0-R7 and PC, intermediate steps needed to pop R8-IP/R12
-    mov r8,  r1             
+    mov r8,  r1
     mov r9,  r2
     mov r10, r3
     mov r11, r4
@@ -61,7 +61,7 @@ SVC_Handler:
     msr psr_nzcvq, ip   // restore kernel's PSR (ALU flags etc..) stored in IP (R12)
     pop {pc}            // pop LR from stack to Program Counter (PC) (jump to kernel code) (the last element in the stack frame was the __kernel_switch_to_task() return vector)
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 // performs the context switch from kernel to a task. Retreives its execution context from its Process Stack. Takes task's PSP as an argument (stored in R0)
 // called by the kernel to save the kernel state to the Main Stack and load the process state
@@ -99,7 +99,7 @@ __kernel_switch_to_task:
 
     // branching to 0xFFFFFFFD triggers an exception return and the processor will automatically pop the task's R0, R1, R2, R3, LR, PC and PSR from the exception frame in the Process Stack
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 // sets the current stack to the Process Stack, then triggers the Supervisor Call interrupt which pushes the process state onto the Process Stack. After returning, the kernel now runs in the Main Stack.
 // the function receives a pointer to a dummy 17-element stack
@@ -110,7 +110,7 @@ __kernel_init_stack:
 
     mrs ip, psr     // move Program Status Register (PSR) to IP (R12)
 
-    // push LR (return address), R7, R6, R5, R4, R12, R11, R10, R9, R8 in this order to Main Stack 
+    // push LR (return address), R7, R6, R5, R4, R12, R11, R10, R9, R8 in this order to Main Stack
     push {r4, r5, r6, r7, lr}
     mov  r1, r8
     mov  r2, r9
@@ -121,11 +121,11 @@ __kernel_init_stack:
 
     msr psp, r0     // move R0 (function argument) to Process Stack Pointer, pointer to the dummy stack
 
-    movs r0, #2     
+    movs r0, #2
     msr control, r0 // switch to Process Stack and priviledged thread mode (bit 0 of CONTROL is nPRIV, bit 1 is SPSEL)
     isb             // flush instruction pipeline before proceeding
 
-    // trigger Supervisor Call interrupt, this triggers a context switch as if a task was yielding execution to the kernel. 
+    // trigger Supervisor Call interrupt, this triggers a context switch as if a task was yielding execution to the kernel.
     // The SVCall ISR pushes current execution context to the dummy stack, which is later discarded
     // the stack frame in the Main Stack constructed above is loaded and the handler returns in Handler mode to the return address of this function
     // from that point onwards, the kernel executes in Handler mode and is using the Main stack, while the tasks use the Process stack
@@ -133,7 +133,7 @@ __kernel_init_stack:
 
     bx lr           // return from subroutine (should never be reached)
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 .extern __kernel_enter_fatal_handler    // C entry stub for the application's kernel_fatal_handler. Automatically performs a system reset when the applications fault handler returns
 
@@ -151,18 +151,18 @@ HardFault_Handler:
     mov  r2, lr
     movs r3, #4
     tst  r2, r3
-    beq  use_msp    // EXC_RETURN is 0xFFFFFFF1, exception occured in Handler mode, excpetion frame is on the Main stack
+    beq  1f     // EXC_RETURN is 0xFFFFFFF1, exception occured in Handler mode, excpetion frame is on the Main stack
 
     mrs r1, psp     // EXC_RETURN is 0xFFFFFFFD, exception occured in Thread mode, excpetion frame is on the Process stack, use PSP as argument 1
-    b frame_ready
-
-use_msp:
-    mrs r1, msp     // use MSP as argument 1
-
-frame_ready:
-    bl __kernel_enter_fatal_handler     // branch to the C stub
+    b 2f
 
 1:
-    b 1b    // __kernel_enter_fatal_handler should never return
+    mrs r1, msp     // use MSP as argument 1
+
+2:
+    bl __kernel_enter_fatal_handler     // branch to the C stub
+
+3:
+    b 3b    // __kernel_enter_fatal_handler should never return
 
 //----------------------------------------------------------------------------------------------------------------------------------------------------------------
