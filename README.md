@@ -343,7 +343,7 @@ The rate levels let frequently updated tasks run often while less time-sensitive
 The provided public functions are:
 
 ``` c
-kernel_task_id_t kernel_create_task(void (*task_handler)(void), uint32_t stack_size, kernel_task_priority_t priority_level);
+uint8_t kernel_create_task(void (*task_handler)(void), uint32_t stack_size, kernel_task_priority_t priority_level);
 void kernel_start(uint32_t core_clock_frequency_hz);
 
 void kernel_yield(void);
