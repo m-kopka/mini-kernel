@@ -6,14 +6,14 @@
  *  A simple, lightweight, low-overhead real-time operating system kernel for ARM Cortex-M microcontrollers, designed for easy integration into any project.
  *  Martin Kopka 2023
  *  last update in December 2026
- * 
+ *
  *  Provides task registration and scheduling, task sleep, system
  *  timekeeping, software timers, and fatal fault handling.
- * 
+ *
  *  Uses Weighted Round-Robin scheduling algorithm with four priority levels.
- * 
+ *
  *  https://github.com/m-kopka/mini-kernel
-*/ 
+*/
 
 #include "stdint.h"
 #include "stdbool.h"
@@ -24,14 +24,14 @@
 
 typedef uint32_t kernel_time_t;     // data type used for storing kernel time
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Task scheduling rate.
  *
- * Task priorities are defined by scheduling rates. 
+ * Task priorities are defined by scheduling rates.
  * The scheduler executes tasks at different intervals. A task at priority level N executes 16 times as often as a task at level N+1.
- * These values specify scheduling rates, not preemptive priority levels. 
- * 
+ * These values specify scheduling rates, not preemptive priority levels.
+ *
  * Tasks must yield cooperatively to return control to the scheduler. */
 typedef enum {
 
@@ -42,7 +42,7 @@ typedef enum {
 
 } kernel_task_priority_t;
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Reserved value indicating that no valid task ID is available.
  *
@@ -61,7 +61,7 @@ typedef enum {
  * @note Registering new tasks while the kernel is running is not supported */
 uint8_t kernel_create_task(void (*task_handler)(void), uint32_t stack_size, kernel_task_priority_t priority_level);
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Initializes and starts the kernel.
  * @param core_clock_frequency_hz Core clock frequency in Hz, used to configure a 1 ms SysTick interval.
@@ -73,10 +73,11 @@ void kernel_start(uint32_t core_clock_frequency_hz);
 //---- TASK EXECUTION CONTROL FUNCTIONS --------------------------------------------------------------------------------------------------------------------------
 
 /** @brief Yields execution from the current task to the kernel. The kernel saves the task's execution context and resumes execution of another task.
- * @warning Task switching is cooperative. A task that does not yield will prevent other tasks from executing. */
+ * @warning Task switching is cooperative. A task that does not yield will prevent other tasks from executing.
+ * @warning Never call this function from an interrupt handler or while interrupts are disabled. */
 static inline void kernel_yield(void) {asm("svc 0");}
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Suspends the current task for the specified duration.
  *
@@ -84,18 +85,27 @@ static inline void kernel_yield(void) {asm("svc 0");}
  * @param duration_ms Requested sleep duration in milliseconds. */
 void kernel_sleep_ms(kernel_time_t duration_ms);
 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+/** @brief checks if the processor is currently executing a kernel task.
+ *
+ * Executing kernel_yield() inside of an interrupt handler escalates to a HardFault because kernel cannot preempt that interrupt.
+ * If you call a function from an interrupt handler that normally uses yield, make sure you check kernel_in_task() before doing so.
+ * @return true if executing a task; false if servicing an interrupt */
+static inline bool kernel_in_task(void) {return (__get_IPSR() == 0U);}
+
 //---- BASIC TIME-KEEPING FUNCTIONS ------------------------------------------------------------------------------------------------------------------------------
 
 /** @brief Returns the elapsed time in microseconds since kernel startup.
  * @return Elapsed time in milliseconds.
  * @note The counter wraps around after approximately 49.7 days. */
 static inline kernel_time_t kernel_get_time_ms(void)  {
-    
+
     extern volatile kernel_time_t kernel_time_ms;
     return kernel_time_ms;
 }
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Returns the elapsed time since a reference timestamp.
  *
@@ -104,7 +114,7 @@ static inline kernel_time_t kernel_get_time_ms(void)  {
  * @return Elapsed time in milliseconds, timer wraparound is accounted for assuming the actual time difference is less than 49.7 days. */
 static inline kernel_time_t kernel_get_time_since_ms(kernel_time_t since)  {return (kernel_get_time_ms() - since);}
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Returns the elapsed system time in microseconds.
  *
@@ -124,7 +134,7 @@ typedef struct {
 
 } kernel_timer_t;
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Starts or restarts a software timer.
  *
@@ -138,7 +148,7 @@ static inline void kernel_timer_start(kernel_timer_t *timer, kernel_time_t durat
     timer->start_time = kernel_get_time_ms();
 }
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Stops a software timer.
  * @param timer Pointer to the timer object. */
@@ -147,7 +157,7 @@ static inline void kernel_timer_stop(kernel_timer_t *timer) {
     timer->duration_ms = 0;
 }
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Checks whether a software timer is running.
  * @param timer Pointer to the timer object.
@@ -157,7 +167,7 @@ static inline bool kernel_timer_is_running(const kernel_timer_t *timer) {
     return (timer->duration_ms > 0);
 }
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Returns the elapsed time since the timer was started.
  * @param timer Pointer to the timer object.
@@ -169,7 +179,7 @@ static inline kernel_time_t kernel_timer_get_time_ms(const kernel_timer_t *timer
     return (kernel_get_time_since_ms(timer->start_time));
 }
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Checks whether a software timer has expired.
  * @param timer Pointer to the timer object.
@@ -188,7 +198,7 @@ static inline bool kernel_timer_is_expired(const kernel_timer_t *timer) {
  * Represents the eight 32-bit registers automatically stacked by the Cortex-M processor when entering a standard exception handler.
  * The frame contains the caller's general-purpose argument registers, return address, program counter, and program status register.
  *
- * @warning The frame's validity depends on the fault and the integrity of the active stack. 
+ * @warning The frame's validity depends on the fault and the integrity of the active stack.
  *          Under specific conditions, a faulty task may set the stack pointer to an invalid adress, which prevents construction of the exception frame afterwards. */
 typedef struct {
 
@@ -203,13 +213,13 @@ typedef struct {
 
 } kernel_exception_frame_t;
 
-//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+//- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /** @brief Application-overridable callback handler for fatal kernel faults.
  *
  * The kernel calls this function when a fatal fault is detected, such as a HardFault or task stack overflow.
  *
- * Applications may provide their own implementation of this function to perform diagnostics 
+ * Applications may provide their own implementation of this function to perform diagnostics
  * or place hardware in a safe state before the kernel resets the processor.
  *
  * @param task_id         ID of the affected task, or KERNEL_TASK_ID_UNDEFINED if the fault cannot be attributed to a specific task.

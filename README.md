@@ -170,6 +170,10 @@ The task repeatedly yields until the requested duration has elapsed.
 > **Important:** If a task enters an infinite loop without yielding, the scheduler cannot run other tasks. 
 > Use watchdog protection where a stalled application must recover automatically.
 
+> **Warning:** Never call `kernel_yield()`, while executing an interrupt handler or while interrupts are disabled. 
+> The processor cannot execute the yield, escalating to a HardFault exception.
+> If you yield in a function, that may potentially be called from an interrupt handler, make sure to check 'kernel_in_task()' first ('if (kernel_in_task()) kernel_yield();').
+
 ### Handling long-running work
 
 Split time-consuming operations into smaller chunks and yield between them. 
@@ -340,7 +344,7 @@ The rate levels let frequently updated tasks run often while less time-sensitive
 
 ## API reference
 
-The provided public functions are:
+The main public functions are:
 
 ``` c
 uint8_t kernel_create_task(void (*task_handler)(void), uint32_t stack_size, kernel_task_priority_t priority_level);
