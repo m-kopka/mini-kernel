@@ -172,7 +172,7 @@ The task repeatedly yields until the requested duration has elapsed.
 
 > **Warning:** Never call `kernel_yield()`, while executing an interrupt handler or while interrupts are disabled. 
 > The processor cannot execute the yield, escalating to a HardFault exception.
-> If you yield in a function, that may potentially be called from an interrupt handler, make sure to check 'kernel_in_task()' first ('if (kernel_in_task()) kernel_yield();').
+> If you yield in a function, that may potentially be called from an interrupt handler, make sure to check `kernel_in_task()` first (`if (kernel_in_task()) kernel_yield();`).
 
 ### Handling long-running work
 
